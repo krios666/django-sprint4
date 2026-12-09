@@ -65,6 +65,12 @@ class Post(PublishedCreatedModel):
         verbose_name='Категория',
         related_name='posts'
     )
+    image = models.ImageField(
+    upload_to='posts/',
+    blank=True,
+    null=True,
+    verbose_name='Изображение'
+    )
 
     class Meta:
         verbose_name = 'публикация'
