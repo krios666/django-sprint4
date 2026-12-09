@@ -41,13 +41,13 @@
         <hr>
         <h3>Комментарии ({{ comments.count }})</h3>
         
-        {% if user.is_authenticated %}
+        {% if user.is_authenticated and form %}
             <form method="post">
                 {% csrf_token %}
                 {% bootstrap_form form %}
                 <button type="submit" class="btn btn-primary">Отправить</button>
             </form>
-        {% else %}
+        {% elif not user.is_authenticated %}
             <p><a href="{% url 'login' %}">Войдите</a>, чтобы оставить комментарий.</p>
         {% endif %}
         

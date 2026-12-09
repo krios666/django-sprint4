@@ -11,7 +11,7 @@ class RulesView(TemplateView):
 
 
 def page_403(request, exception):
-    return render(request, 'pages/403.html', status=403)
+    return render(request, 'pages/403csrf.html', status=403)
 
 
 def page_404(request, exception):
