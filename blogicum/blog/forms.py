@@ -7,15 +7,17 @@ User = get_user_model()
 
 
 class PostForm(forms.ModelForm):
+    """Форма для создания и редактирования поста."""
     class Meta:
         model = Post
         fields = ['title', 'text', 'pub_date', 'location', 'category', 'is_published', 'image']
         widgets = {
-            'pub_date': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
+            'pub_date': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}), # Виджет datetime-local — календарь в браузере.
         }
 
 
 class CommentForm(forms.ModelForm):
+    """Форма для добавления и редактирования комментария."""
     class Meta:
         model = Comment
         fields = ['text']
@@ -25,7 +27,8 @@ class CommentForm(forms.ModelForm):
 
 
 class ProfileEditForm(UserChangeForm):
-    password = None
+    """Форма для редактирования профиля."""
+    password = None # Убираем поле пароля из формы
     class Meta:
         model = User
         fields = ['first_name', 'last_name', 'email', 'username']

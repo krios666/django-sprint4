@@ -4,6 +4,7 @@ from . import views
 app_name = 'pages'
 
 urlpatterns = [
+    # CBV вызывается через .as_view()
     path('about/', views.AboutView.as_view(), name='about'),
     path('rules/', views.RulesView.as_view(), name='rules'),
 ]

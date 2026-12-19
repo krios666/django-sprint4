@@ -5,7 +5,6 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Count
-from django.urls import reverse
 from .models import Post, Category, Comment
 from .forms import PostForm, CommentForm, ProfileEditForm
 from django.http import Http404
@@ -16,35 +15,39 @@ User = get_user_model()
 def get_published_posts():
     """Возвращает QuerySet только опубликованных и актуальных постов."""
     return Post.objects.filter(
-        is_published=True,
-        pub_date__lte=timezone.now(),
-        category__is_published=True
-    ).select_related('category', 'author', 'location').annotate(
-        comment_count=Count('comments')
-    ).order_by('-pub_date')
+        is_published=True, # Опубликовано
+        pub_date__lte=timezone.now(), # Дата не в будущем
+        category__is_published=True # Категория опубликована
+    ).select_related(
+        'category', 'author', 'location' # JOIN, чтобы не делать лишние запросы
+    ).annotate(
+        comment_count=Count('comments') # Добавляем поле comment_count
+    ).order_by('-pub_date') # Сортировка: новые сверху
 
 
 def index(request):
+    """Главная страница: все опубликованные посты с пагинацией."""
     post_list = get_published_posts()
-    paginator = Paginator(post_list, 10)
+    paginator = Paginator(post_list, 10) # 10 постов на страницу
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
     return render(request, 'blog/index.html', {'page_obj': page_obj})
 
 
 def post_detail(request, id):
-    post = get_object_or_404(Post, id=id)
-    if not (
-        post.is_published 
-        and post.pub_date <= timezone.now() 
-        and post.category.is_published
-    ) and request.user != post.author:
-        raise Http404("Пост не найден")
-    
-    comments = post.comments.all()
-    
+    """Страница поста + форма комментария."""
+    post = get_object_or_404(
+        Post.objects.select_related('author', 'category', 'location'), id=id
+    )
+    if request.user != post.author and not (
+        post.is_published and post.pub_date <= timezone.now()
+        and post.category and post.category.is_published
+    ):
+        raise Http404
+
+    comments = post.comments.select_related('author')
     if request.method == 'POST':
-        if request.user.is_authenticated:
+        if request.user.is_authenticated: # Добавление комментария.
             form = CommentForm(request.POST)
             if form.is_valid():
                 comment = form.save(commit=False)
@@ -56,7 +59,7 @@ def post_detail(request, id):
             return redirect('login')
     else:
         form = CommentForm()
-    
+
     context = {
         'post': post,
         'comments': comments,
@@ -66,17 +69,15 @@ def post_detail(request, id):
 
 
 def category_posts(request, category_slug):
+    """Страница категории: посты этой категории с пагинацией."""
     category = get_object_or_404(
         Category, slug=category_slug, is_published=True
     )
-    post_list = category.posts.filter(
-        is_published=True,
-        pub_date__lte=timezone.now()
-    ).select_related('author', 'location')
+    post_list = get_published_posts().filter(category=category)
     paginator = Paginator(post_list, 10)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    
+
     return render(request, 'blog/category.html', {
         'category': category,
         'page_obj': page_obj,
@@ -84,6 +85,7 @@ def category_posts(request, category_slug):
 
 
 def register(request):
+    """Регистрация нового пользователя."""
     if request.method == 'POST':
         form = UserCreationForm(request.POST)
         if form.is_valid():
@@ -96,11 +98,12 @@ def register(request):
 
 @login_required
 def create_post(request):
+    """Создание поста (только для авторизованных)."""
     if request.method == 'POST':
-        form = PostForm(request.POST, request.FILES)
+        form = PostForm(request.POST, request.FILES)  # FILES для картинок
         if form.is_valid():
             post = form.save(commit=False)
-            post.author = request.user
+            post.author = request.user # Автор — текущий пользователь
             post.save()
             return redirect('blog:profile', username=request.user.username)
     else:
@@ -109,8 +112,9 @@ def create_post(request):
 
 
 def profile(request, username):
+    """Страница профиля пользователя."""
     user = get_object_or_404(User, username=username)
-    if request.user == user:
+    if request.user == user: # Если смотрит сам автор — все посты; иначе — только опубликованные.
         posts = Post.objects.filter(author=user).order_by('-pub_date')
     else:
         posts = Post.objects.filter(
@@ -119,6 +123,7 @@ def profile(request, username):
             pub_date__lte=timezone.now(),
             category__is_published=True
         ).order_by('-pub_date')
+
     posts = posts.annotate(comment_count=Count('comments'))
     paginator = Paginator(posts, 10)
     page_number = request.GET.get('page')
@@ -132,6 +137,7 @@ def profile(request, username):
 
 @login_required
 def edit_profile(request):
+    """Редактирование профиля (только для владельца)."""
     if request.method == 'POST':
         form = ProfileEditForm(request.POST, instance=request.user)
         if form.is_valid():
@@ -143,8 +149,7 @@ def edit_profile(request):
 
 
 def edit_post(request, post_id):
-    if not request.user.is_authenticated:
-        return redirect('login')
+    """Редактирование поста (только для автора)."""
     post = get_object_or_404(Post, id=post_id)
     if request.user != post.author:
         return redirect('blog:post_detail', id=post.id)
@@ -160,21 +165,23 @@ def edit_post(request, post_id):
 
 @login_required
 def delete_post(request, post_id):
+    """Удаление поста (только для автора)."""
     post = get_object_or_404(Post, id=post_id)
     if request.user != post.author:
         return redirect('blog:post_detail', id=post.id)
     if request.method == 'POST':
         post.delete()
         return redirect('blog:profile', username=request.user.username)
-    return render(request, 'blog/create.html', {'form': post})
+    return render(request, 'blog/create.html', {'form': PostForm(instance=post)})
 
 
 @login_required
 def edit_comment(request, post_id, comment_id):
+    """Редактирование комментария (только для автора)."""
     comment = get_object_or_404(Comment, id=comment_id, post_id=post_id)
     if request.user != comment.author:
         return redirect('blog:post_detail', id=post_id)
-    
+
     if request.method == 'POST':
         form = CommentForm(request.POST, instance=comment)
         if form.is_valid():
@@ -182,26 +189,20 @@ def edit_comment(request, post_id, comment_id):
             return redirect('blog:post_detail', id=post_id)
     else:
         form = CommentForm(instance=comment)
-    context = {
-        'form': form,
-        'comment': comment,
-        'post': comment.post,
-    }
-    return render(request, 'blog/detail.html', context)
+    return render(request, 'blog/comment.html', {
+        'form': form, 'comment': comment,
+    })
 
 
 @login_required
 def delete_comment(request, post_id, comment_id):
+    """Удаление комментария (только для автора)."""
     comment = get_object_or_404(Comment, id=comment_id, post_id=post_id)
     if request.user != comment.author:
         return redirect('blog:post_detail', id=post_id)
-    
+
     if request.method == 'POST':
         comment.delete()
         return redirect('blog:post_detail', id=post_id)
-    context = {
-        'comment': comment,
-        'post': comment.post,
-        'comments': comment.post.comments.all(),
-    }
-    return render(request, 'blog/detail.html', context)
+
+    return render(request, 'blog/comment.html', {'comment': comment})
