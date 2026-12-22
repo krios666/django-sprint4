@@ -19,6 +19,7 @@ class Category(PublishedCreatedModel):
     class Meta:
         verbose_name = 'категория'
         verbose_name_plural = 'Категории'
+        ordering = ('title',)
 
     def __str__(self):
         return self.title # Как объект отображается в админке и консоли.
@@ -31,6 +32,7 @@ class Location(PublishedCreatedModel):
     class Meta:
         verbose_name = 'местоположение'
         verbose_name_plural = 'Местоположения'
+        ordering = ('name',)
 
     def __str__(self):
         return self.name
@@ -86,6 +88,7 @@ class Post(PublishedCreatedModel):
 
 class Comment(models.Model):
     """Комментарий к публикации."""
+    id = models.BigAutoField(primary_key=True, verbose_name='Идентификатор')
     post = models.ForeignKey(
         Post,
         on_delete=models.CASCADE, # При удалении поста удаляются комментарии

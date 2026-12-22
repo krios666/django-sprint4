@@ -3,6 +3,7 @@ from django.db import models
 
 class PublishedCreatedModel(models.Model):
     """Абстрактная модель: is_published + created_at."""
+    id = models.BigAutoField(primary_key=True, verbose_name='Идентификатор')
     is_published = models.BooleanField(
         default=True,
         verbose_name='Опубликовано',
