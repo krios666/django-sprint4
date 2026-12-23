@@ -28,14 +28,14 @@ def with_comment_count(posts):
 
 
 def paginate_posts(request, posts):
-    posts = posts.select_related('category', 'author', 'location')
     posts = with_comment_count(posts).order_by('-pub_date', '-pk')
     paginator = Paginator(posts, POSTS_PER_PAGE)
     return paginator.get_page(request.GET.get('page'))
 
 
 def index(request):
-    page_obj = paginate_posts(request, get_published_posts())
+    posts = get_published_posts().select_related('category', 'author', 'location')
+    page_obj = paginate_posts(request, posts)
     return render(request, 'blog/index.html', {'page_obj': page_obj})
 
 
@@ -79,7 +79,9 @@ def category_posts(request, category_slug):
     category = get_object_or_404(
         Category, slug=category_slug, is_published=True
     )
-    post_list = get_published_posts().filter(category=category)
+    post_list = get_published_posts().filter(category=category).select_related(
+        'category', 'author', 'location'
+    )
     page_obj = paginate_posts(request, post_list)
 
     return render(request, 'blog/category.html', {
@@ -122,6 +124,7 @@ def profile(request, username):
         posts = user.posts.all()
     else:
         posts = get_published_posts().filter(author=user)
+    posts = posts.select_related('category', 'author', 'location')
     page_obj = paginate_posts(request, posts)
     context = {
         'profile': user,
